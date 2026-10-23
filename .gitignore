@@ -1,0 +1,9 @@
+build/
+.cache/
+compile_commands.json
+
+# Database directories created by tests and experiments
+data/
+*.wal
+*.log
+*.sst
