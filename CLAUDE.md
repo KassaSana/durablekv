@@ -100,4 +100,4 @@ User's configured identity only. The user makes the commits. No attribution to a
 Designing Data-Intensive Applications (ch. 3), CMU 15-445, Dan Luu's "Files are hard", LevelDB `doc/log_format.md` (read after designing your own). Hello Interview runs in parallel for communicating system-design decisions.
 
 ## Status
-Week 1, Day 1. Next: diagnostic quiz on RAII, file I/O, buffering, durability; then the RAII file-wrapper exercise.
+Full LSM engine built (2026-10-23): WAL, memtable, SSTables, Bloom filters, block cache, MANIFEST, leveled compaction, crash and differential tests, benchmarks. 74 tests pass under asan. Not done: power-loss testing, concurrency (TSan), group commit, background compaction. Next: study `docs/architecture.md` and rebuild a component cold to confirm understanding.
