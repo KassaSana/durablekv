@@ -1,0 +1,2 @@
+add_executable(durablekv_bench benchmark.cpp)
+target_link_libraries(durablekv_bench PRIVATE durablekv durablekv_warnings)

@@ -7,6 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(DURABLEKV_BUILD_TESTS "Build the test suite" ON)
+option(DURABLEKV_BUILD_BENCHMARKS "Build the benchmark driver" ON)
 option(DURABLEKV_SANITIZE "Build with AddressSanitizer + UndefinedBehaviorSanitizer" OFF)
 option(DURABLEKV_TSAN "Build with ThreadSanitizer (for the concurrency phase)" OFF)
 
@@ -46,4 +47,8 @@ endif()
 if(DURABLEKV_BUILD_TESTS)
   enable_testing()
   add_subdirectory(tests)
+endif()
+
+if(DURABLEKV_BUILD_BENCHMARKS)
+  add_subdirectory(benchmarks)
 endif()
