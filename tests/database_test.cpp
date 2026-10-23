@@ -282,6 +282,48 @@ TEST(Database, StatsReportWriteAmplification) {
   EXPECT_GT(st.wal_bytes_written, st.user_bytes_written);
 }
 
+TEST(Database, EventLogRecordsFlushesAndCompactionsAsJsonLines) {
+  TempDir dir;
+  const fs::path log = dir.path() / "events.jsonl";
+  Options o = small_options();
+  o.event_log_path = log.string();
+  {
+    auto db = open_db(dir.path() / "db", o);
+    for (int i = 0; i < 6000; ++i) ASSERT_TRUE(db->put(key_of(i), value_of(i)).ok());
+    ASSERT_TRUE(db->compact().ok());
+  }
+  std::string text;
+  ASSERT_TRUE(read_file(log, &text).ok());
+  size_t lines = 0;
+  size_t flushes = 0;
+  size_t compactions = 0;
+  size_t pos = 0;
+  while (pos < text.size()) {
+    const size_t nl = text.find('\n', pos);
+    ASSERT_NE(nl, std::string::npos) << "log must end with a newline";
+    const std::string line = text.substr(pos, nl - pos);
+    pos = nl + 1;
+    ++lines;
+    ASSERT_EQ(line.front(), '{');
+    ASSERT_EQ(line.back(), '}');
+    ASSERT_NE(line.find("\"t\":"), std::string::npos);
+    if (line.find("\"kind\":\"flush\"") != std::string::npos) ++flushes;
+    if (line.find("\"kind\":\"compaction\"") != std::string::npos) ++compactions;
+  }
+  EXPECT_GT(flushes, 5u);
+  EXPECT_GT(compactions, 0u);
+  EXPECT_GT(lines, flushes + compactions);  // plus the "open" event
+}
+
+TEST(Database, EventLogDisabledByDefaultCreatesNoFile) {
+  TempDir dir;
+  auto db = open_db(dir.path() / "db");
+  for (int i = 0; i < 3000; ++i) ASSERT_TRUE(db->put(key_of(i), value_of(i)).ok());
+  for (const auto& e : fs::directory_iterator(dir.path() / "db")) {
+    EXPECT_NE(e.path().extension(), ".jsonl") << e.path();
+  }
+}
+
 // ---------------------------------------------------------------- manifest + policy
 
 TEST(Manifest, RoundTripAndChecksum) {

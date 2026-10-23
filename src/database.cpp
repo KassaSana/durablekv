@@ -7,6 +7,7 @@
 #include <unordered_map>
 
 #include "compaction.h"
+#include "events.h"
 #include "memtable.h"
 #include "sstable.h"
 #include "storage/file.h"
@@ -137,6 +138,7 @@ struct Database::Impl {
   std::unordered_map<uint64_t, std::shared_ptr<Table>> tables;
   BlockCache cache;
   TableCounters counters;
+  std::unique_ptr<EventLog> events;  // null unless Options::event_log_path is set
   Stats stats;
   Status bg_error;  // sticky: once a write path I/O fails, the database is read-only
 };
@@ -152,6 +154,7 @@ Status Database::Impl::open() {
   }
   Status s = FileLock::acquire(dir / "LOCK", &lock);
   if (!s.ok()) return s;
+  events = EventLog::open(options.event_log_path);
 
   bool exists = false;
   s = read_manifest(dir, &state, &exists);
@@ -219,6 +222,11 @@ Status Database::Impl::open() {
     }
   }
   live_wals = wals;
+  if (events != nullptr) {
+    events->emit("open", {{"wal_records_recovered", std::to_string(stats.wal_records_recovered)},
+                          {"wal_bytes_discarded", std::to_string(stats.wal_bytes_discarded)},
+                          {"tables", std::to_string(tables.size())}});
+  }
 
   // Persist recovered data as an L0 table and start a fresh WAL, so no new record is
   // ever appended behind a torn tail.
@@ -348,6 +356,9 @@ Status Database::Impl::write_table(Iterator* it, bool drop_tombstones, uint64_t 
 }
 
 Status Database::Impl::flush_memtable() {
+  const Stopwatch timer;
+  const size_t mem_entries = mem.entries();
+  const size_t mem_bytes = mem.approximate_bytes();
   std::vector<FileMeta> outputs;
   uint64_t bytes = 0;
   auto it = mem.new_iterator();
@@ -376,6 +387,15 @@ Status Database::Impl::flush_memtable() {
   mem = MemTable();
   stats.flushes++;
   stats.flush_bytes_written += bytes;
+  if (events != nullptr) {
+    std::vector<uint64_t> numbers;
+    for (const FileMeta& f : outputs) numbers.push_back(f.number);
+    events->emit("flush", {{"files", json_array(numbers)},
+                           {"entries", std::to_string(mem_entries)},
+                           {"mem_bytes", std::to_string(mem_bytes)},
+                           {"bytes", std::to_string(bytes)},
+                           {"ms", std::to_string(timer.millis())}});
+  }
   return maybe_compact();
 }
 
@@ -390,8 +410,34 @@ Status Database::Impl::maybe_compact() {
 }
 
 Status Database::Impl::run_compaction(const CompactionPlan& plan) {
+  const Stopwatch timer;
   VersionState next = state;
   std::vector<FileMeta> outputs;
+
+  // Emits the compaction event: inputs per level, outputs, byte counts.
+  auto log_compaction = [&](uint64_t out_bytes, bool trivial) {
+    if (events == nullptr) return;
+    std::string inputs = "[";
+    for (int level = 0; level < kNumLevels; ++level) {
+      const auto& files = plan.inputs[static_cast<size_t>(level)];
+      if (files.empty()) continue;
+      std::vector<uint64_t> numbers;
+      for (const FileMeta& f : files) numbers.push_back(f.number);
+      if (inputs.size() > 1) inputs += ",";
+      inputs += "{\"level\":" + std::to_string(level) + ",\"files\":" + json_array(numbers) + "}";
+    }
+    inputs += "]";
+    std::vector<uint64_t> out_numbers;
+    for (const FileMeta& f : outputs) out_numbers.push_back(f.number);
+    events->emit("compaction", {{"output_level", std::to_string(plan.output_level)},
+                                {"inputs", inputs},
+                                {"outputs", json_array(out_numbers)},
+                                {"in_bytes", std::to_string(plan.input_bytes())},
+                                {"out_bytes", std::to_string(out_bytes)},
+                                {"trivial", trivial ? "true" : "false"},
+                                {"drop_tombstones", plan.drop_tombstones ? "true" : "false"},
+                                {"ms", std::to_string(timer.millis())}});
+  };
 
   if (plan.trivial_move) {
     outputs = plan.inputs[static_cast<size_t>(plan.source_level)];
@@ -400,6 +446,7 @@ Status Database::Impl::run_compaction(const CompactionPlan& plan) {
     if (!s.ok()) return s;
     state = std::move(next);
     stats.trivial_moves++;
+    log_compaction(0, true);
     return s;
   }
 
@@ -445,6 +492,7 @@ Status Database::Impl::run_compaction(const CompactionPlan& plan) {
   stats.compactions++;
   stats.compaction_bytes_written += bytes;
   stats.compaction_bytes_read += plan.input_bytes();
+  log_compaction(bytes, false);
   return s;
 }
 

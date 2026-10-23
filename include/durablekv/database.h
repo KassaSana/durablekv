@@ -43,6 +43,11 @@ struct Options {
   uint64_t l1_target_bytes = 10 << 20;  // target size of L1; deeper levels grow by:
   int level_size_multiplier = 10;
   uint64_t target_file_bytes = 2 << 20;  // split compaction output at this size
+
+  // If non-empty, flushes, compactions and opens append one JSON line each to this file
+  // (for tools/durablekv_inspect). Best effort and off the commit path; costs one
+  // branch per event when empty. Never touches put/get.
+  std::string event_log_path;
 };
 
 struct Stats {
