@@ -52,3 +52,20 @@ After full compaction: 110.9 MiB on disk for 110.6 MiB of live key+value data (s
 - `sync off` runs use the OS page cache and do not survive a crash; they measure engine overhead, not durability.
 - Not compared against RocksDB or LevelDB on this machine, so no claim is made about relative speed.
 - Single-threaded: there is no concurrent-reader or multi-writer benchmark.
+
+## Event-log overhead
+
+The visualizer's only engine change is the optional event log ([visualizer.md](visualizer.md)). It adds nothing to `put` or `get`; it fires on flushes, compactions and opens. Two measurements:
+
+**1. Direct cost of one event** (100,000 `EventLog::emit` calls of a flush event, including the `write()` syscall, three runs): **1.12 to 1.14 µs per event**. A 1M-key fillrandom plus overwrite run produced 239 events, so the log's total cost is about **0.3 ms** over a run lasting several seconds, and each event is about 0.005% of the 15 to 30 ms flush that triggers it. With the log off the cost is a null-pointer check per event.
+
+**2. End-to-end A/B, which turned out too noisy to resolve small differences.** Three rounds of `durablekv_bench --num=1000000` for: the engine at the commit before the event log (`base`), the current engine with the log off (`off`), and with it on (`on`). Ops/sec per round:
+
+| workload | base | off | on |
+|---|---|---|---|
+| fillseq | 292,810 / 135,078 / 242,001 | 157,035 / 177,781 / 193,252 | 202,568 / 126,165 / 252,346 |
+| fillrandom (sync off) | 144,535 / 63,115 / 120,326 | 150,999 / 81,153 / 85,250 | 104,994 / 92,833 / 122,473 |
+| overwrite (sync off) | 51,379 / 46,306 / 89,956 | 74,294 / 44,058 / 87,473 | 85,764 / 85,784 / 91,665 |
+| readrandom (never touches the log) | 204,101 / 104,632 / 136,792 | 183,817 / 125,345 / 132,640 | 114,151 / 133,735 / 139,676 |
+
+The same configuration varies by about 2× from round to round (this series ran on a noisier machine state than the main results above, so absolute numbers are lower), and the spread on `readrandom`, which cannot touch the log, is as large as on the writes. The medians do not move consistently in either direction. **This A/B therefore shows no large effect but cannot demonstrate an effect under roughly 2×; the claim of negligible overhead rests on measurement 1 and on the design (no code added to the put/get path).**

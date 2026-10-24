@@ -32,6 +32,33 @@ For (1), printed the two sums and compared against the per-level breakdown: the 
 
 ---
 
+## 2026-10-24 — Visualizer, and an A/B benchmark that proved nothing
+
+**What I did**
+
+Added `durablekv_inspect` (read-only snapshot to JSON or one self-contained HTML page) and an optional event log for flushes, compactions and opens. Checked the page in a browser at desktop and phone widths.
+
+**What broke / surprised me**
+
+1. I tried to show "no performance impact" with an end-to-end A/B (engine before the log, log off, log on; three rounds each). The same configuration varied by about 2x between rounds (fillseq base: 293K, 135K, 242K ops/s) and read-only `readrandom`, which cannot touch the log, varied as much as the writes. The experiment could not resolve anything below a ~2x effect, so it could not support a "within 3%" claim.
+2. My first test for the HTML page asserted the file contained no `http://`. It does: the SVG namespace string `http://www.w3.org/2000/svg`, which is an identifier and is never fetched. The test now checks for `<script src`, `<link`, `fetch(` and `XMLHttpRequest` instead.
+3. A one-off script I used to edit files re-saved a UTF-8 document in the wrong character set and corrupted it. Restored from git and redone with proper edit tools. Lesson: never round-trip text files through a default-encoding open.
+
+**How I diagnosed it**
+
+For (1), compared the spread of the control workload (`readrandom`) against the spread of the writes: equal noise means the A/B has no resolving power. Replaced it with a direct microbenchmark of the one thing that was added: 1.12-1.14 us per event, 239 events per million-key run.
+
+**What I learned**
+
+- A benchmark that cannot distinguish "no effect" from "2x effect" is not evidence of no effect. Say so, and measure the cost of the added code directly.
+- Keep the visualizer outside the engine: reading files the engine already writes costs the engine nothing by construction.
+
+**Open questions**
+
+- A quieter, pinned-CPU benchmark setup (or a native Linux box) would let the A/B actually resolve a few percent.
+
+---
+
 <!-- Copy this block for each new entry -->
 ## YYYY-MM-DD — <short title>
 

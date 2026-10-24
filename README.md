@@ -49,9 +49,17 @@ Measured on an i5-12500H laptop under WSL2, 1M keys, 16-byte keys, 100-byte valu
 
 Write amplification 8.4 after overwrites and a full compaction; space amplification 1.00 after compaction.
 
+## Visualizer
+
+`durablekv_inspect` turns a database directory into one self-contained HTML page: the LSM tree (SSTables positioned by key range, so L0 overlap and L1+ tiling are visible), WAL and memtable fill, level fill against compaction triggers, and a flush/compaction timeline. It is read-only, separate from the engine, takes no lock, and works on a live database (`--watch`). The only engine change is an optional event log that is off by default and never touches `put`/`get` (about 1.1 µs per event, roughly 240 events per million writes). See [docs/visualizer.md](docs/visualizer.md).
+
+```sh
+durablekv_inspect ./data --events ./events.jsonl --html view.html --watch
+```
+
 ## Testing
 
-74 tests, all run under AddressSanitizer + UndefinedBehaviorSanitizer:
+80 tests, all run under AddressSanitizer + UndefinedBehaviorSanitizer:
 
 - WAL truncated at **every byte offset** and with **every single bit flipped**
 - randomised differential test against `std::map` (8 seeds × 30,000 operations with flush, compact and reopen mixed in)
@@ -82,4 +90,5 @@ Single writer behind one mutex; flush and compaction run on the calling thread; 
 - [docs/architecture.md](docs/architecture.md): data flow, formats, recovery, invariants, test strategy
 - [docs/wal_format.md](docs/wal_format.md): record layout and durability decisions
 - [docs/benchmarks.md](docs/benchmarks.md): measured results and caveats
+- [docs/visualizer.md](docs/visualizer.md): the inspector and why it does not affect performance
 - [docs/engineering_journal.md](docs/engineering_journal.md): bugs and lessons

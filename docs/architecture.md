@@ -34,7 +34,9 @@ DurableKV is a single-process, single-writer LSM-tree key-value store. All publi
 | `src/compaction.{h,cpp}` | compaction policy: what to merge |
 | `src/iterator.{h,cpp}` | `Iterator` interface and k-way merging iterator |
 | `src/storage/file.{h,cpp}` | RAII file descriptors, `fsync`, atomic replace, directory lock |
+| `src/events.{h,cpp}` | optional JSON-lines event log (flush, compaction, open) for the visualizer |
 | `src/util/` | little-endian coding, CRC32C, crash-point injection |
+| `tools/inspect.cpp`, `tools/viewer_template.h` | `durablekv_inspect`: read-only snapshot as JSON or self-contained HTML |
 
 ## On-disk files
 
