@@ -35,6 +35,8 @@ struct Config {
   uint64_t sync_num = 5000;
   uint64_t reads = 200000;
   std::filesystem::path dir = "/tmp/durablekv-bench";
+  std::string event_log;  // if set, the main (random) database logs flush/compaction events
+  bool keep = false;      // keep the database directories afterwards, for durablekv_inspect
 };
 
 std::string make_key(uint64_t k) {
@@ -152,6 +154,8 @@ int main(int argc, char** argv) {
     else if (const char* v3 = val("--sync_num=")) c.sync_num = std::strtoull(v3, nullptr, 10);
     else if (const char* v4 = val("--reads=")) c.reads = std::strtoull(v4, nullptr, 10);
     else if (const char* v5 = val("--dir=")) c.dir = v5;
+    else if (const char* v6 = val("--event_log=")) c.event_log = v6;
+    else if (a == "--keep") c.keep = true;
     else {
       std::fprintf(stderr, "unknown flag %s\n", argv[i]);
       return 2;
@@ -179,7 +183,10 @@ int main(int argc, char** argv) {
   }
 
   // ---- fillrandom, then overwrite, then reads on the resulting multi-level tree.
-  auto db = fresh_db(c.dir / "random", async);
+  Options logged = async;
+  logged.event_log_path = c.event_log;
+  std::filesystem::remove(c.event_log.empty() ? std::filesystem::path("/nonexistent") : std::filesystem::path(c.event_log));
+  auto db = fresh_db(c.dir / "random", logged);
   {
     Result r = timed("fillrandom (sync off)", c.num, [&](uint64_t i) {
       check(db->put(make_key(2 * perm[i]), make_value(rng, c.value_size)), "put");
@@ -257,7 +264,7 @@ int main(int argc, char** argv) {
     r.note = fmt("%.0f keys/sec", static_cast<double>(scans * 100) / r.seconds);
     print(r);
   }
-  check(db->compact(), "compact");
+  if (!c.keep) check(db->compact(), "compact");  // --keep leaves the tree as the workload shaped it
   {
     const Stats s = db->stats();
     uint64_t bytes = 0;
@@ -283,6 +290,6 @@ int main(int argc, char** argv) {
     print(r);
   }
 
-  std::filesystem::remove_all(c.dir);
+  if (!c.keep) std::filesystem::remove_all(c.dir);
   return 0;
 }
