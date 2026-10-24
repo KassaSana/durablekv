@@ -52,3 +52,5 @@ endif()
 if(DURABLEKV_BUILD_BENCHMARKS)
   add_subdirectory(benchmarks)
 endif()
+
+add_subdirectory(tools)
