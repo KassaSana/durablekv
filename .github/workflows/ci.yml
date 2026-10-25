@@ -1,0 +1,24 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  asan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: sudo apt-get update && sudo apt-get install -y cmake g++
+      - name: Configure (Debug + ASan/UBSan)
+        run: cmake --preset asan
+      - name: Build
+        run: cmake --build --preset asan -j"$(nproc)"
+      - name: Test
+        # Fewer kill -9 cycles than the local default of 25 per run keeps CI quick;
+        # the 500-cycle run is documented in the README and run manually.
+        env:
+          DURABLEKV_CRASH_ITERS: "10"
+        run: ctest --preset asan -j"$(nproc)"
