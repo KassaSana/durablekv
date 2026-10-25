@@ -12,7 +12,7 @@ Target API: `Database db("./data"); db.put(k, v); db.get(k); db.remove(k);`
 Internals: write goes to a durable WAL before it is acknowledged, then into an in-memory table; a full memtable is flushed to sorted immutable disk files (SSTables); reads check recent data first, then disk; compaction merges runs; Bloom filters and caching come later.
 
 ## Override in effect (2026-10-23)
-The user lifted the learning-first contract below for the full build: Claude writes the engine, tests and benchmarks end to end. Commits use the user's identity only, with no assistant/tool attribution. The contract text is kept for reference and applies again only if the user reinstates it.
+The learning-first contract below is suspended for the initial full build of the engine, tests and benchmarks. It is kept for reference and applies again only if the user reinstates it. Commits use the user's identity only.
 
 ## Learning-first contract (suspended, see above)
 Claude does **not** write DurableKV implementation or test code: nothing in `src/`, `include/`, `tests/`, `benchmarks/`. The user writes the core storage engine and its tests personally.
